@@ -6,6 +6,7 @@ CREATE TABLE Alunos (
     email VARCHAR(100) NOT NULL UNIQUE,
     senha VARCHAR(255) NOT NULL,
     turma VARCHAR(20) NOT NULL
+    numero_da_matricula VARCHAR(20) NOT NULL
 );
 
 // 2. Tabela de Bibliotecárias
