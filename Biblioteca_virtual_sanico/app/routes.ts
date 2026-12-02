@@ -1,3 +1,4 @@
+
 import { type RouteConfig, index, route } from "@react-router/dev/routes";
 
 export default [
@@ -9,4 +10,5 @@ export default [
   route("romance", "routes/romance/romance.tsx"),
   route("suspense", "routes/suspense/suspense.tsx"),
   route("terror", "routes/terror/Terror.tsx"),
+  route("cadastro-livros", "routes/cadastro-livros/cadastro-livros.tsx"),
 ] satisfies RouteConfig;

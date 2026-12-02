@@ -1,3 +1,4 @@
+
 import { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router";
 import type { Route } from "../+types/home";
@@ -8,6 +9,24 @@ export function meta({}: Route.MetaArgs) {
     { name: "description", content: "Biblioteca Virtual Escolar" },
   ];
 }
+
+type UsuarioLogado = {
+  id: number;
+  nome: string;
+  email: string;
+  tipoUsuario: string;
+};
+
+type Livro = {
+  id: number;
+  titulo: string;
+  autor: string;
+  editora: string;
+  quantidade: number;
+  categoria: string;
+  descricao?: string | null;
+  imagem?: string | null;
+};
 
 const logoImage =
   "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR9WQGkk_VfPS_e3Nmeilj9g3MXf5cEIHZvCO3CPi8x7i5a674E1rj1Oxw&s=10";
@@ -24,56 +43,89 @@ const departamentos = [
   { id: "terror", nome: "Terror", img: contentImage, link: "/terror" },
 ];
 
-const livrosRecentes = [
-  {
-    id: 1,
-    titulo: "A Rainha Vermelha",
-    descricao:
-      "A Rainha Vermelha conta a história de Mare Barrow, uma garota pobre que vive em um mundo dividido entre Vermelhos e Prateados...",
-    img: contentImage,
-  },
-  {
-    id: 2,
-    titulo: "O Hobbit",
-    descricao:
-      "Bilbo Bolseiro vive uma vida calma até ser convocado por Gandalf para uma grande aventura com treze anões...",
-    img: contentImage,
-  },
-  {
-    id: 3,
-    titulo: "Harry Potter",
-    descricao:
-      "A história de um jovem que descobre seus poderes mágicos e ingressa em uma escola de magia...",
-    img: contentImage,
-  },
-];
-
 export default function Home() {
-  // Estados para gerir a pesquisa na Home
   const [termo, setTermo] = useState("");
   const [focado, setFocado] = useState(false);
+
+  const [livrosRecentes, setLivrosRecentes] = useState<Livro[]>([]);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+
+  const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
+
   const navigate = useNavigate();
   const searchRef = useRef<HTMLDivElement>(null);
 
-  // Lista de sugestões baseada no termo digitado
+  // Recupera o usuário que realizou login
+  useEffect(() => {
+    const dadosSalvos = localStorage.getItem("bibliotecaUsuario");
+
+    if (dadosSalvos) {
+      try {
+        setUsuario(JSON.parse(dadosSalvos) as UsuarioLogado);
+      } catch {
+        localStorage.removeItem("bibliotecaUsuario");
+        setUsuario(null);
+      }
+    }
+  }, []);
+
+  // Encerra a identificação do usuário
+  const handleSair = () => {
+    localStorage.removeItem("bibliotecaUsuario");
+    setUsuario(null);
+  };
+
+  // Busca os livros cadastrados no banco de dados
+  useEffect(() => {
+    fetch("http://localhost:8080/api/livros")
+      .then((resposta) => {
+        if (!resposta.ok) {
+          throw new Error("Não foi possível carregar os livros.");
+        }
+
+        return resposta.json();
+      })
+      .then((dados: Livro[]) => {
+        setLivrosRecentes(dados);
+        setErro("");
+      })
+      .catch((erro) => {
+        console.error("Erro ao buscar livros:", erro);
+        setErro("Não foi possível carregar os livros.");
+      })
+      .finally(() => {
+        setCarregando(false);
+      });
+  }, []);
+
+  // Sugestões de pesquisa
   const sugestoes = livrosRecentes.filter((livro) =>
     livro.titulo.toLowerCase().includes(termo.toLowerCase())
   );
 
-  // Fecha as sugestões ao clicar fora da barra de pesquisa
+  // Fecha as sugestões ao clicar fora da pesquisa
   useEffect(() => {
     function handleClickOutside(event: MouseEvent) {
-      if (searchRef.current && !searchRef.current.contains(event.target as Node)) {
+      if (
+        searchRef.current &&
+        !searchRef.current.contains(event.target as Node)
+      ) {
         setFocado(false);
       }
     }
+
     document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
   }, []);
 
-  // Envia a pesquisa
+  // Realiza a pesquisa
   const handleBuscar = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+
     if (termo.trim().length > 0) {
       setFocado(false);
       navigate(`/pesquisa?q=${encodeURIComponent(termo)}`);
@@ -92,7 +144,10 @@ export default function Home() {
       <header className="border-b border-gray-800 bg-[#333333] px-6 py-3 relative z-30">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
           {/* LOGO E NOME */}
-          <Link to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+          <Link
+            to="/"
+            className="flex items-center gap-3 hover:opacity-90 transition-opacity"
+          >
             <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-gray-500 bg-white">
               <img
                 src={logoImage}
@@ -100,14 +155,18 @@ export default function Home() {
                 className="h-full w-full object-cover"
               />
             </div>
+
             <span className="text-sm font-serif tracking-wide">
               Biblioteca Virtual Sanico Teles
             </span>
           </Link>
 
-          {/* BARRA DE PESQUISA FUNCIONAL */}
+          {/* BARRA DE PESQUISA */}
           <div ref={searchRef} className="relative flex-1 max-w-md">
-            <form onSubmit={handleBuscar} className="relative flex items-center z-30">
+            <form
+              onSubmit={handleBuscar}
+              className="relative flex items-center z-30"
+            >
               <input
                 type="text"
                 value={termo}
@@ -119,6 +178,7 @@ export default function Home() {
                 placeholder="Pesquisa de livros"
                 className="w-full rounded-full bg-white pl-9 pr-4 py-1.5 text-sm text-black placeholder-gray-500 outline-none focus:ring-2 focus:ring-red-600 font-sans"
               />
+
               <button
                 type="submit"
                 aria-label="Pesquisar"
@@ -140,7 +200,7 @@ export default function Home() {
               </button>
             </form>
 
-            {/* CAIXA SUSPENSA DE SUGESTÕES (DROPDOWN) */}
+            {/* SUGESTÕES DE PESQUISA */}
             {focado && termo.trim().length > 0 && (
               <div className="absolute top-0 left-0 right-0 z-20 overflow-hidden rounded-3xl bg-white pt-10 pb-2 text-black shadow-2xl">
                 <div className="flex flex-col border-t border-gray-200">
@@ -149,7 +209,9 @@ export default function Home() {
                       <button
                         key={item.id}
                         type="button"
-                        onClick={() => handleSelecionarSugestao(item.titulo)}
+                        onClick={() =>
+                          handleSelecionarSugestao(item.titulo)
+                        }
                         className="px-6 py-2 text-center uppercase tracking-wider text-xs hover:bg-gray-100 font-serif transition-colors"
                       >
                         {item.titulo}
@@ -171,11 +233,7 @@ export default function Home() {
 
           {/* ÁREA DO USUÁRIO */}
           <div className="flex items-center gap-3 text-xs">
-            <Link
-              to="/login"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-600 hover:bg-gray-500 transition-colors cursor-pointer"
-              title="Ir para o Login"
-            >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-600">
               <svg
                 className="h-5 w-5 text-white"
                 fill="currentColor"
@@ -187,21 +245,50 @@ export default function Home() {
                   clipRule="evenodd"
                 />
               </svg>
-            </Link>
+            </div>
+
             <div className="leading-tight">
-              <p className="text-gray-300">Olá, visitante</p>
-              <Link to="/login" className="font-bold hover:underline">
-                Entre ou Cadastre-se
-              </Link>
+              {usuario ? (
+                <>
+                  <p className="text-gray-300">
+                    Olá, {usuario.nome.split(" ")[0]}!
+                  </p>
+
+                  <p className="font-bold text-white">
+                    {usuario.tipoUsuario === "ALUNO"
+                      ? "Aluno"
+                      : "Bibliotecária"}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleSair}
+                    className="mt-1 text-red-400 hover:text-red-300 hover:underline"
+                  >
+                    Sair
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-gray-300">Olá, visitante</p>
+
+                  <Link to="/login" className="font-bold hover:underline">
+                    Entre ou Cadastre-se
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
       </header>
 
-      {/* SUB-HEADER / CATEGORIAS */}
+      {/* CATEGORIAS */}
       <nav className="border-b border-gray-900 bg-black px-6 py-3">
         <div className="mx-auto flex max-w-7xl items-center justify-center gap-10 text-sm font-serif">
-          <Link to="/" className="flex items-center gap-2 text-red-500 hover:text-red-400">
+          <Link
+            to="/"
+            className="flex items-center gap-2 text-red-500 hover:text-red-400"
+          >
             <svg
               className="h-4 w-4"
               fill="none"
@@ -217,6 +304,7 @@ export default function Home() {
             </svg>
             Todas as categorias
           </Link>
+
           <Link to="/capa-dura" className="hover:text-red-500">
             Capa dura
           </Link>
@@ -241,13 +329,14 @@ export default function Home() {
         </div>
       </nav>
 
-      {/* MAIN CONTENT */}
+      {/* CONTEÚDO PRINCIPAL */}
       <main className="mx-auto max-w-7xl px-6 py-10">
-        {/* SEÇÃO NAVEGUE POR DEPARTAMENTOS */}
+        {/* DEPARTAMENTOS */}
         <section className="mb-16 text-center">
           <h2 className="mb-10 font-serif text-3xl font-light tracking-wide">
             Navegue por Departamentos
           </h2>
+
           <div className="flex flex-wrap items-center justify-center gap-8">
             {departamentos.map((dept) => (
               <Link
@@ -262,6 +351,7 @@ export default function Home() {
                     className="h-full w-full object-cover"
                   />
                 </div>
+
                 <span className="mt-3 text-sm font-serif group-hover:text-red-500">
                   {dept.nome}
                 </span>
@@ -270,47 +360,83 @@ export default function Home() {
           </div>
         </section>
 
-        {/* SEÇÃO ACABOU DE CHEGAR */}
+        {/* LIVROS */}
         <section className="text-center">
           <h2 className="mb-10 font-serif text-3xl font-light tracking-wide">
             Acabou de chegar
           </h2>
-          <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-3">
-            {livrosRecentes.map((livro) => (
-              <div
-                key={livro.id}
-                className="flex flex-col overflow-hidden rounded-2xl border border-gray-800 bg-[#121118] p-4 text-left shadow-2xl"
-              >
-                <div className="mb-2 flex justify-end">
-                  <button type="button" aria-label="Mais opções" className="text-gray-400 hover:text-white">
-                    <svg
-                      className="h-5 w-5"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
+
+          {carregando && (
+            <p className="py-8 text-gray-400">
+              Carregando livros...
+            </p>
+          )}
+
+          {!carregando && erro && (
+            <p className="py-8 text-red-400">
+              {erro}
+            </p>
+          )}
+
+          {!carregando && !erro && livrosRecentes.length === 0 && (
+            <p className="py-8 text-gray-400">
+              Nenhum livro cadastrado no momento.
+            </p>
+          )}
+
+          {!carregando && !erro && livrosRecentes.length > 0 && (
+            <div className="grid grid-cols-1 gap-8 sm:grid-cols-2 md:grid-cols-3">
+              {livrosRecentes.map((livro) => (
+                <div
+                  key={livro.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-gray-800 bg-[#121118] p-4 text-left shadow-2xl"
+                >
+                  <div className="mb-2 flex justify-end">
+                    <button
+                      type="button"
+                      aria-label="Mais opções"
+                      className="text-gray-400 hover:text-white"
                     >
-                      <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
-                    </svg>
+                      <svg
+                        className="h-5 w-5"
+                        fill="currentColor"
+                        viewBox="0 0 20 20"
+                      >
+                        <path d="M10 6a2 2 0 110-4 2 2 0 010 4zM10 12a2 2 0 110-4 2 2 0 010 4zM10 18a2 2 0 110-4 2 2 0 010 4z" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div className="mb-4 flex h-52 w-full items-center justify-center overflow-hidden rounded bg-[#2a2a2a]">
+                    <img
+                      src={livro.imagem || contentImage}
+                      alt={livro.titulo}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+
+                  <h3 className="mb-2 text-lg font-serif text-white">
+                    {livro.titulo}
+                  </h3>
+
+                  <p className="mb-2 text-xs text-gray-400">
+                    Autor: {livro.autor}
+                  </p>
+
+                  <p className="mb-6 flex-1 text-xs leading-relaxed text-gray-300 font-serif">
+                    {livro.descricao || "Descrição não disponível."}
+                  </p>
+
+                  <button
+                    type="button"
+                    className="w-full rounded bg-[#a2234e] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#851b3f]"
+                  >
+                    adicione seu livro
                   </button>
                 </div>
-
-                <div className="mb-4 flex h-52 w-full items-center justify-center overflow-hidden rounded bg-[#2a2a2a]">
-                  <img
-                    src={livro.img}
-                    alt={livro.titulo}
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-
-                <p className="mb-6 flex-1 text-xs leading-relaxed text-gray-300 font-serif">
-                  {livro.descricao}
-                </p>
-
-                <button type="button" className="w-full rounded bg-[#a2234e] py-2 text-xs font-semibold text-white transition-colors hover:bg-[#851b3f]">
-                  adicione seu livro
-                </button>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       </main>
     </div>

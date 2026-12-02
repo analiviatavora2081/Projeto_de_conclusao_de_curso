@@ -1,4 +1,6 @@
-import { Link } from "react-router";
+
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router";
 import type { Route } from "../+types/aventura";
 
 export function meta({}: Route.MetaArgs) {
@@ -31,7 +33,35 @@ const livrosAventura = [
   },
 ];
 
+type UsuarioLogado = {
+  id: number;
+  nome: string;
+  email: string;
+  tipoUsuario: string;
+};
+
 export default function Aventura() {
+  const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    const usuarioSalvo = localStorage.getItem("bibliotecaUsuario");
+
+    if (usuarioSalvo) {
+      try {
+        setUsuario(JSON.parse(usuarioSalvo));
+      } catch {
+        localStorage.removeItem("bibliotecaUsuario");
+      }
+    }
+  }, []);
+
+  function sair() {
+    localStorage.removeItem("bibliotecaUsuario");
+    setUsuario(null);
+    navigate("/");
+  }
+
   return (
     <div className="min-h-screen bg-black text-white font-serif">
       {/* HEADER PRINCIPAL */}
@@ -71,20 +101,39 @@ export default function Aventura() {
 
           {/* ÁREA DO USUÁRIO */}
           <div className="flex items-center gap-3 text-xs">
-            <Link
-              to="/login"
-              className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-600 text-white hover:bg-gray-500 transition-colors"
-              title="Ir para o Login"
-            >
+            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gray-600 text-white">
               <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 20 20">
                 <path fillRule="evenodd" d="M10 9a3 3 0 100-6 3 3 0 000 6zm-7 9a7 7 0 1114 0H3z" clipRule="evenodd" />
               </svg>
-            </Link>
+            </div>
+
             <div className="leading-tight">
-              <p className="text-gray-300">Olá, visitante</p>
-              <Link to="/login" className="font-bold hover:underline">
-                Entre ou Cadastre-se
-              </Link>
+              {usuario ? (
+                <>
+                  <p className="text-gray-300">
+                    Olá, {usuario.nome.split(" ")[0]}!
+                  </p>
+                  <p className="text-white">
+                    {usuario.tipoUsuario === "BIBLIOTECARIA"
+                      ? "Bibliotecária"
+                      : "Aluno"}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={sair}
+                    className="font-bold text-red-500 hover:underline"
+                  >
+                    Sair
+                  </button>
+                </>
+              ) : (
+                <>
+                  <p className="text-gray-300">Olá, visitante</p>
+                  <Link to="/login" className="font-bold hover:underline">
+                    Entre ou Cadastre-se
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -118,7 +167,7 @@ export default function Aventura() {
         <div className="flex flex-col gap-16">
           {livrosAventura.map((livro) => (
             <div key={livro.id} className="flex flex-col items-center gap-8 md:flex-row md:items-start">
-              
+
               {/* CARD DA ESQUERDA (IMAGEM + TÍTULO) */}
               <div className="w-full max-w-xs rounded-xl border border-gray-800 bg-[#17171c] p-4 text-center shadow-2xl">
                 <div className="mb-2 flex justify-end">
@@ -137,7 +186,6 @@ export default function Aventura() {
               {/* LADO DIREITO (BALÃO AZUL CLARO + BOTÃO) */}
               <div className="flex flex-1 flex-col justify-between self-stretch pt-2">
                 <div className="relative rounded-sm bg-[#d0e3ff] p-6 text-black shadow-md">
-                  {/* PONTEIRO DO BALÃO DE FALA */}
                   <div className="absolute left-[-10px] top-8 hidden h-0 w-0 border-y-[8px] border-r-[10px] border-y-transparent border-r-[#d0e3ff] md:block"></div>
                   <p className="text-xs leading-relaxed text-black font-sans font-medium">
                     {livro.descricao}

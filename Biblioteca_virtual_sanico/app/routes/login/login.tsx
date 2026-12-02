@@ -1,11 +1,15 @@
+
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import type { Route } from "../+types/login";
 
 export function meta({}: Route.MetaArgs) {
   return [
     { title: "Login e Cadastro - Biblioteca Virtual Sanico Teles" },
-    { name: "description", content: "Acesse sua conta ou cadastre-se na Biblioteca Virtual." },
+    {
+      name: "description",
+      content: "Acesse sua conta ou cadastre-se na Biblioteca Virtual.",
+    },
   ];
 }
 
@@ -15,38 +19,140 @@ const logoImage =
 const contentImage =
   "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQVu9IctVB20ko_5Wt7d1T4IbE0EnitIezWYPBeZHAJipKDD5ir2rIGJpxr&s=10";
 
+type LoginResposta = {
+  id: number;
+  nome: string;
+  email: string;
+  tipoUsuario: string;
+};
+
 export default function Login() {
-  // Estados para o formulário de Login
   const [loginUser, setLoginUser] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
 
-  // Estados para o formulário de Cadastro
+  const [cadNome, setCadNome] = useState("");
   const [cadEmail, setCadEmail] = useState("");
   const [cadPassword, setCadPassword] = useState("");
+  const [cadTurma, setCadTurma] = useState("");
+  const [cadMatricula, setCadMatricula] = useState("");
 
-  // Estado para mensagem de feedback
   const [mensagem, setMensagem] = useState("");
+  const [carregando, setCarregando] = useState(false);
 
-  const handleLoginSubmit = (e: React.FormEvent) => {
+  const navigate = useNavigate();
+
+  // LOGIN
+  const handleLoginSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!loginUser || !loginPassword) {
+
+    if (!loginUser.trim() || !loginPassword) {
       setMensagem("Por favor, preencha todos os campos do Login!");
       return;
     }
-    setMensagem(`Bem-vindo de volta, ${loginUser}! Login realizado com sucesso.`);
-    setLoginUser("");
-    setLoginPassword("");
+
+    try {
+      setCarregando(true);
+      setMensagem("");
+
+      const resposta = await fetch("http://localhost:8080/api/login", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          email: loginUser.trim(),
+          senha: loginPassword,
+        }),
+      });
+
+      if (!resposta.ok) {
+        throw new Error("E-mail ou senha inválidos.");
+      }
+
+      const usuario: LoginResposta = await resposta.json();
+
+      localStorage.setItem(
+        "bibliotecaUsuario",
+        JSON.stringify(usuario)
+      );
+
+      navigate("/");
+    } catch (erro) {
+      setMensagem(
+        erro instanceof Error
+          ? erro.message
+          : "Não foi possível realizar o login."
+      );
+    } finally {
+      setCarregando(false);
+    }
   };
 
-  const handleCadastroSubmit = (e: React.FormEvent) => {
+  // CADASTRO DE ALUNO
+  const handleCadastroSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!cadEmail || !cadPassword) {
-      setMensagem("Por favor, preencha todos os campos do Cadastro!");
+
+    if (
+      !cadNome.trim() ||
+      !cadEmail.trim() ||
+      !cadPassword ||
+      !cadTurma.trim() ||
+      !cadMatricula.trim()
+    ) {
+      setMensagem("Preencha todos os campos do cadastro.");
       return;
     }
-    setMensagem(`Conta criada com sucesso para ${cadEmail}!`);
-    setCadEmail("");
-    setCadPassword("");
+
+    if (cadPassword.length < 8) {
+      setMensagem("A senha deve ter pelo menos 8 caracteres.");
+      return;
+    }
+
+    try {
+      setCarregando(true);
+      setMensagem("");
+
+      const resposta = await fetch("http://localhost:8080/api/alunos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          nome: cadNome.trim(),
+          email: cadEmail.trim(),
+          senha: cadPassword,
+          turma: cadTurma.trim(),
+          numeroDaMatricula: cadMatricula.trim(),
+        }),
+      });
+
+      if (!resposta.ok) {
+        const erroServidor = await resposta.text();
+
+        throw new Error(
+          erroServidor || "Não foi possível realizar o cadastro."
+        );
+      }
+
+      setMensagem(
+        "Cadastro realizado com sucesso! Agora você já pode entrar."
+      );
+
+      setCadNome("");
+      setCadEmail("");
+      setCadPassword("");
+      setCadTurma("");
+      setCadMatricula("");
+
+    } catch (erro) {
+      setMensagem(
+        erro instanceof Error
+          ? erro.message
+          : "Erro ao realizar cadastro."
+      );
+    } finally {
+      setCarregando(false);
+    }
   };
 
   return (
@@ -54,7 +160,10 @@ export default function Login() {
       {/* CABEÇALHO */}
       <header className="border-b border-gray-800 bg-[#2b2b2b] px-6 py-3">
         <div className="mx-auto flex max-w-7xl items-center justify-between gap-4">
-          <Link to="/" className="flex items-center gap-3 hover:opacity-90 transition-opacity">
+          <Link
+            to="/"
+            className="flex items-center gap-3 transition-opacity hover:opacity-90"
+          >
             <div className="flex h-10 w-10 items-center justify-center overflow-hidden rounded-full border border-gray-600 bg-white">
               <img
                 src={logoImage}
@@ -62,6 +171,7 @@ export default function Login() {
                 className="h-full w-full object-cover"
               />
             </div>
+
             <span className="text-sm font-semibold tracking-wide">
               Biblioteca Virtual Sanico Teles
             </span>
@@ -74,6 +184,7 @@ export default function Login() {
               placeholder="Pesquisa de livros"
               className="w-full rounded-full bg-white px-9 py-1.5 text-sm text-black placeholder-gray-500 outline-none focus:ring-2 focus:ring-red-600"
             />
+
             <svg
               className="absolute left-3 top-2.5 h-4 w-4 text-gray-500"
               fill="none"
@@ -93,8 +204,6 @@ export default function Login() {
 
       {/* CONTEÚDO PRINCIPAL */}
       <main className="mx-auto max-w-6xl px-6 py-10">
-        
-        {/* BANNER DE NOTIFICAÇÃO / MENSAGEM */}
         {mensagem && (
           <div className="mb-6 rounded-lg bg-red-600 p-4 text-center text-sm font-medium text-white shadow-lg">
             {mensagem}
@@ -102,22 +211,25 @@ export default function Login() {
         )}
 
         <div className="grid grid-cols-1 gap-12 lg:grid-cols-2">
-          
           {/* COLUNA DA ESQUERDA: FORMULÁRIOS */}
           <div className="flex flex-col space-y-12">
-            
+
             {/* SEÇÃO ENTRAR */}
             <section className="space-y-4">
               <h2 className="font-serif text-3xl font-light tracking-wide">
                 Entrar
               </h2>
 
-              <form className="space-y-4 max-w-md" onSubmit={handleLoginSubmit}>
+              <form
+                className="max-w-md space-y-4"
+                onSubmit={handleLoginSubmit}
+              >
                 <input
-                  type="text"
-                  placeholder="Usuário ou E-mail"
+                  type="email"
+                  placeholder="E-mail"
                   value={loginUser}
                   onChange={(e) => setLoginUser(e.target.value)}
+                  required
                   className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
                 />
 
@@ -126,17 +238,19 @@ export default function Login() {
                   placeholder="Senha"
                   value={loginPassword}
                   onChange={(e) => setLoginPassword(e.target.value)}
+                  required
                   className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
                 />
 
                 <div className="flex items-center justify-between text-xs text-gray-300">
-                  <label className="flex items-center gap-2 cursor-pointer">
+                  <label className="flex cursor-pointer items-center gap-2">
                     <input
                       type="checkbox"
-                      className="h-4 w-4 rounded bg-[#6e6e6e] border-none"
+                      className="h-4 w-4 rounded border-none bg-[#6e6e6e]"
                     />
                     Lembrar-me
                   </label>
+
                   <Link to="/esqueci-senha" className="hover:underline">
                     Esqueceu sua Senha?
                   </Link>
@@ -144,9 +258,10 @@ export default function Login() {
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#b0b0b0] px-8 py-2 text-sm font-semibold text-black transition hover:bg-white"
+                  disabled={carregando}
+                  className="rounded-lg bg-[#b0b0b0] px-8 py-2 text-sm font-semibold text-black transition hover:bg-white disabled:opacity-50"
                 >
-                  Entrar
+                  {carregando ? "Entrando..." : "Entrar"}
                 </button>
               </form>
             </section>
@@ -157,32 +272,65 @@ export default function Login() {
                 Cadastrar
               </h2>
 
-              <form className="space-y-4 max-w-md" onSubmit={handleCadastroSubmit}>
+              <form
+                className="max-w-md space-y-4"
+                onSubmit={handleCadastroSubmit}
+              >
+                <input
+                  type="text"
+                  placeholder="Nome completo"
+                  value={cadNome}
+                  onChange={(e) => setCadNome(e.target.value)}
+                  required
+                  className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
+                />
+
                 <input
                   type="email"
                   placeholder="E-mail"
                   value={cadEmail}
                   onChange={(e) => setCadEmail(e.target.value)}
+                  required
                   className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
                 />
 
                 <input
                   type="password"
-                  placeholder="Criar Senha"
+                  placeholder="Criar Senha (mínimo 8 caracteres)"
                   value={cadPassword}
                   onChange={(e) => setCadPassword(e.target.value)}
+                  required
+                  minLength={8}
+                  className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
+                />
+
+                <input
+                  type="text"
+                  placeholder="Turma (Ex.: 3º INFO A)"
+                  value={cadTurma}
+                  onChange={(e) => setCadTurma(e.target.value)}
+                  required
+                  className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
+                />
+
+                <input
+                  type="text"
+                  placeholder="Número de matrícula"
+                  value={cadMatricula}
+                  onChange={(e) => setCadMatricula(e.target.value)}
+                  required
                   className="w-full rounded-xl bg-[#6e6e6e] px-4 py-3 text-sm text-white placeholder-gray-300 outline-none focus:ring-2 focus:ring-red-600"
                 />
 
                 <button
                   type="submit"
-                  className="rounded-lg bg-[#b0b0b0] px-8 py-2 text-sm font-semibold text-black transition hover:bg-white"
+                  disabled={carregando}
+                  className="rounded-lg bg-[#b0b0b0] px-8 py-2 text-sm font-semibold text-black transition hover:bg-white disabled:opacity-50"
                 >
-                  Cadastrar
+                  {carregando ? "Cadastrando..." : "Cadastrar"}
                 </button>
               </form>
             </section>
-
           </div>
 
           {/* COLUNA DA DIREITA: PAINEL DE IMAGENS */}
@@ -207,7 +355,6 @@ export default function Login() {
               </div>
             ))}
           </div>
-
         </div>
       </main>
     </div>
