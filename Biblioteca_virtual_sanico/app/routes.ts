@@ -11,4 +11,6 @@ export default [
   route("suspense", "routes/suspense/suspense.tsx"),
   route("terror", "routes/terror/Terror.tsx"),
   route("cadastro-livros", "routes/cadastro-livros/cadastro-livros.tsx"),
+  route("pesquisa", "routes/Pesquisa/pesquisa.tsx"),
+  route("minha-conta", "routes/minha-conta/minha-conta.tsx"),
 ] satisfies RouteConfig;

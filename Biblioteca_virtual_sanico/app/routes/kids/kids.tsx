@@ -1,4 +1,7 @@
-import { Link } from "react-router";
+
+import { useEffect, useState } from "react";
+import type { FormEvent } from "react";
+import { Link, useNavigate } from "react-router";
 import type { Route } from "../+types/kids";
 
 export function meta({}: Route.MetaArgs) {
@@ -31,7 +34,140 @@ const livrosKids = [
   },
 ];
 
+type UsuarioLogado = {
+  id: number;
+  nome: string;
+  email: string;
+  tipoUsuario: string;
+};
+
+type Livro = {
+  id: number;
+  titulo: string;
+  autor?: string;
+};
+
 export default function Kids() {
+  const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
+  const navigate = useNavigate();
+
+  // Estados do empréstimo
+  const [livroSelecionado, setLivroSelecionado] = useState<Livro | null>(null);
+  const [dataDevolucao, setDataDevolucao] = useState("");
+  const [enviandoEmprestimo, setEnviandoEmprestimo] = useState(false);
+  const [erroEmprestimo, setErroEmprestimo] = useState("");
+  const [emprestimoConcluido, setEmprestimoConcluido] = useState(false);
+
+  // Data mínima para devolução: amanhã
+  const amanha = new Date();
+  amanha.setDate(amanha.getDate() + 1);
+
+  const dataMinima = [
+    amanha.getFullYear(),
+    String(amanha.getMonth() + 1).padStart(2, "0"),
+    String(amanha.getDate()).padStart(2, "0"),
+  ].join("-");
+
+  // Recupera o usuário que realizou login
+  useEffect(() => {
+    const dadosSalvos = localStorage.getItem("bibliotecaUsuario");
+
+    if (dadosSalvos) {
+      try {
+        setUsuario(JSON.parse(dadosSalvos) as UsuarioLogado);
+      } catch {
+        localStorage.removeItem("bibliotecaUsuario");
+        setUsuario(null);
+      }
+    }
+  }, []);
+
+  // Abre a janela de empréstimo
+  const handleAbrirEmprestimo = (livro: Livro) => {
+    if (!usuario || usuario.tipoUsuario !== "ALUNO") {
+      navigate("/login");
+      return;
+    }
+
+    setLivroSelecionado(livro);
+    setDataDevolucao("");
+    setErroEmprestimo("");
+    setEmprestimoConcluido(false);
+  };
+
+  // Fecha a janela de empréstimo
+  const handleFecharEmprestimo = () => {
+    setLivroSelecionado(null);
+    setDataDevolucao("");
+    setErroEmprestimo("");
+    setEmprestimoConcluido(false);
+  };
+
+  // Envia a solicitação de empréstimo ao backend
+  const handleConfirmarEmprestimo = async (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+
+    if (!usuario || !livroSelecionado) {
+      setErroEmprestimo("Não foi possível identificar o aluno ou o livro.");
+      return;
+    }
+
+    if (!dataDevolucao) {
+      setErroEmprestimo("Selecione a data de devolução.");
+      return;
+    }
+
+    setEnviandoEmprestimo(true);
+    setErroEmprestimo("");
+
+    try {
+      const resposta = await fetch("http://localhost:8080/api/emprestimos", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          alunoId: usuario.id,
+          livroId: livroSelecionado.id,
+          dataDevolucao: dataDevolucao,
+        }),
+      });
+
+      const textoResposta = await resposta.text();
+
+      if (!resposta.ok) {
+        let mensagem = "Não foi possível realizar o empréstimo.";
+
+        if (textoResposta) {
+          try {
+            const dadosErro = JSON.parse(textoResposta);
+            mensagem =
+              dadosErro.mensagem ||
+              dadosErro.message ||
+              dadosErro.erro ||
+              mensagem;
+          } catch {
+            mensagem = textoResposta;
+          }
+        }
+
+        throw new Error(mensagem);
+      }
+
+      setEmprestimoConcluido(true);
+    } catch (erro: unknown) {
+      console.error("Erro ao realizar empréstimo:", erro);
+
+      setErroEmprestimo(
+        erro instanceof Error
+          ? erro.message
+          : "Ocorreu um erro ao realizar o empréstimo."
+      );
+    } finally {
+      setEnviandoEmprestimo(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-black text-white">
       {/* HEADER PRINCIPAL */}
@@ -142,7 +278,11 @@ export default function Kids() {
                 </div>
 
                 <div className="mt-6 flex justify-end">
-                  <button type="button" className="w-full rounded bg-[#a2234e] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#851b3f] md:w-64">
+                  <button
+                    type="button"
+                    onClick={() => handleAbrirEmprestimo(livro)}
+                    className="w-full rounded bg-[#a2234e] py-2.5 text-xs font-semibold text-white transition-colors hover:bg-[#851b3f] md:w-64"
+                  >
                     adicione seu livro
                   </button>
                 </div>
@@ -151,6 +291,119 @@ export default function Kids() {
           ))}
         </div>
       </main>
+
+      {/* JANELA DE EMPRÉSTIMO */}
+      {livroSelecionado && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 px-4 py-6">
+          <div className="w-full max-w-md rounded-2xl border border-gray-700 bg-[#17151d] p-6 shadow-2xl">
+            {!emprestimoConcluido ? (
+              <>
+                <h2 className="mb-2 text-center font-serif text-2xl text-white">
+                  Solicitar empréstimo
+                </h2>
+
+                <p className="mb-6 text-center text-sm text-gray-400">
+                  Confira o livro e escolha a data de devolução.
+                </p>
+
+                <div className="mb-5 rounded-lg bg-[#24212b] p-4">
+                  <p className="text-xs text-gray-400">Livro selecionado</p>
+                  <p className="mt-1 font-serif text-lg text-white">
+                    {livroSelecionado.titulo}
+                  </p>
+                  {livroSelecionado.autor && (
+                    <p className="mt-1 text-xs text-gray-400">
+                      Autor: {livroSelecionado.autor}
+                    </p>
+                  )}
+                </div>
+
+                <form onSubmit={handleConfirmarEmprestimo}>
+                  <label
+                    htmlFor="dataDevolucao"
+                    className="mb-2 block text-sm text-gray-300"
+                  >
+                    Data prevista para devolução
+                  </label>
+
+                  <input
+                    id="dataDevolucao"
+                    type="date"
+                    min={dataMinima}
+                    value={dataDevolucao}
+                    onChange={(e) => setDataDevolucao(e.target.value)}
+                    required
+                    className="w-full rounded-lg border border-gray-600 bg-white px-3 py-3 text-sm text-black outline-none focus:ring-2 focus:ring-red-600"
+                  />
+
+                  {erroEmprestimo && (
+                    <p className="mt-3 text-sm text-red-400">
+                      {erroEmprestimo}
+                    </p>
+                  )}
+
+                  <div className="mt-6 flex flex-col gap-3">
+                    <button
+                      type="submit"
+                      disabled={enviandoEmprestimo}
+                      className="w-full rounded-lg bg-[#a2234e] py-3 text-sm font-semibold text-white transition-colors hover:bg-[#851b3f] disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      {enviandoEmprestimo
+                        ? "Enviando..."
+                        : "Confirmar empréstimo"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleFecharEmprestimo}
+                      disabled={enviandoEmprestimo}
+                      className="w-full py-2 text-sm text-gray-400 hover:text-white disabled:opacity-60"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              </>
+            ) : (
+              <div className="text-center">
+                <div className="mb-4 text-4xl text-green-500">✓</div>
+
+                <h2 className="mb-3 font-serif text-2xl text-white">
+                  Empréstimo confirmado!
+                </h2>
+
+                <p className="mb-2 text-sm text-gray-300">
+                  O livro <strong>{livroSelecionado.titulo}</strong> foi
+                  registrado na sua conta.
+                </p>
+
+                <p className="mb-6 text-sm text-gray-400">
+                  Data prevista para devolução:{" "}
+                  {new Date(`${dataDevolucao}T00:00:00`).toLocaleDateString(
+                    "pt-BR"
+                  )}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => navigate("/minha-conta")}
+                  className="w-full rounded-lg bg-[#a2234e] py-3 text-sm font-semibold text-white hover:bg-[#851b3f]"
+                >
+                  Ir para Minha Conta
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleFecharEmprestimo}
+                  className="mt-3 w-full py-2 text-sm text-gray-400 hover:text-white"
+                >
+                  Continuar navegando
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
