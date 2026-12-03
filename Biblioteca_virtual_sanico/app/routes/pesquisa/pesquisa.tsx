@@ -1,12 +1,6 @@
-**Substituição do arquivo `pesquisa.tsx`**
-
-Apague o conteúdo atual e cole o código completo abaixo:
-
-```tsx
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import type { Route } from "../../+types/pesquisa";
-
+import type { Route } from "../+types/pesquisa";
 export function meta({}: Route.MetaArgs) {
   return [
     { title: "Pesquisa - Biblioteca Virtual Sanico Teles" },
@@ -365,5 +359,3 @@ export default function Pesquisa() {
     </div>
   );
 }
-```
-

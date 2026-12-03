@@ -45,19 +45,34 @@ export default function CadastroLivros() {
   const [carregando, setCarregando] = useState(false);
 
   const [usuario, setUsuario] = useState<UsuarioLogado | null>(null);
+  const [verificandoAcesso, setVerificandoAcesso] = useState(true);
+
   const navigate = useNavigate();
 
+  // VERIFICA SE O USUÁRIO É BIBLIOTECÁRIA
   useEffect(() => {
     const usuarioSalvo = localStorage.getItem("bibliotecaUsuario");
 
-    if (usuarioSalvo) {
-      try {
-        setUsuario(JSON.parse(usuarioSalvo));
-      } catch {
-        localStorage.removeItem("bibliotecaUsuario");
-      }
+    if (!usuarioSalvo) {
+      navigate("/login", { replace: true });
+      return;
     }
-  }, []);
+
+    try {
+      const usuarioLogado: UsuarioLogado = JSON.parse(usuarioSalvo);
+
+      if (usuarioLogado.tipoUsuario !== "BIBLIOTECARIA") {
+        navigate("/", { replace: true });
+        return;
+      }
+
+      setUsuario(usuarioLogado);
+      setVerificandoAcesso(false);
+    } catch {
+      localStorage.removeItem("bibliotecaUsuario");
+      navigate("/login", { replace: true });
+    }
+  }, [navigate]);
 
   function sair() {
     localStorage.removeItem("bibliotecaUsuario");
@@ -120,6 +135,11 @@ export default function CadastroLivros() {
     }
   }
 
+  // NÃO MOSTRA A PÁGINA ENQUANTO VERIFICA A PERMISSÃO
+  if (verificandoAcesso || !usuario) {
+    return null;
+  }
+
   return (
     <div className="min-h-screen bg-black text-white">
       {/* CABEÇALHO */}
@@ -159,34 +179,19 @@ export default function CadastroLivros() {
             </div>
 
             <div className="leading-tight">
-              {usuario ? (
-                <>
-                  <p className="text-gray-300">
-                    Olá, {usuario.nome.split(" ")[0]}!
-                  </p>
+              <p className="text-gray-300">
+                Olá, {usuario.nome.split(" ")[0]}!
+              </p>
 
-                  <p className="text-white">
-                    {usuario.tipoUsuario === "BIBLIOTECARIA"
-                      ? "Bibliotecária"
-                      : "Aluno"}
-                  </p>
+              <p className="text-white">Bibliotecária</p>
 
-                  <button
-                    type="button"
-                    onClick={sair}
-                    className="font-bold text-red-500 hover:underline"
-                  >
-                    Sair
-                  </button>
-                </>
-              ) : (
-                <>
-                  <p className="text-gray-300">Olá, visitante</p>
-                  <Link to="/login" className="font-bold hover:underline">
-                    Entre ou Cadastre-se
-                  </Link>
-                </>
-              )}
+              <button
+                type="button"
+                onClick={sair}
+                className="font-bold text-red-500 hover:underline"
+              >
+                Sair
+              </button>
             </div>
           </div>
         </div>
